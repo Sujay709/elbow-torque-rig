@@ -162,7 +162,7 @@ def get_joint_angle_trajectory(t, boundary_times, keyframe_deg, events=PHASE_BOU
 
   for i in range(len(events) - 1):
     t0, t1 = boundary_ts[i], boundary_ts[i + 1]
-    x0, x1 = keyframe_deg[events[i], keyframe_deg[events[i + 1]]]
+    x0, x1 = keyframe_deg[events[i]], keyframe_deg[events[i + 1]]
     if i == 0:
       mask = (t >= t0) & (t <= t1)
     else:
