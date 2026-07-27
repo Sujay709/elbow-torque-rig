@@ -35,7 +35,7 @@ def get_phase_durations(scale_factor=1.0, jitter=True, jitter_pct=0.10, rng=None
     noise = rng.uniform(-jitter_pct, jitter_pct, size=durations.shape)
     durations = durations * (1 + noise)
   
-    return dict(zip(PHASE_NAMES, durations))
+  return dict(zip(PHASE_NAMES, durations))
 
 def get_time_vector(phase_durations, sample_rate_hz=100):
   """
@@ -73,3 +73,100 @@ def minimum_jerk(t, t0, t1, x0, x1):
   s = 10 * tau**3 - 15 * tau**4 + 6 * tau**5 
 
   return x0 + (x1 - x0) * s
+
+PHASE_BOUNDARY_EVENTS = [
+  "start",
+  "leg_lift_complete",
+  "foot_contact",
+  "max_external_rotation",
+  "ball_release",
+  "decel_complete",
+  "finish",
+]
+
+ELBOW_FLEXION_DEG = {
+  "start": 25,
+  "leg_lift_complete": 60,
+  "foot_contact": 90,
+  "max_external_rotation": 55,
+  "ball_release": 41,
+  "decel_complete": 95,
+  "finish": 110,
+}
+
+SHOULDER_ER_DEG = {
+  "start": 0,                     
+  "leg_lift_complete": 10,        
+  "foot_contact": 55,             
+  "max_external_rotation": 172,   
+  "ball_release": 10,             
+  "decel_complete": -15,          
+  "finish": -10, 
+}
+
+def get_phase_boundary_times(phase_durations, events=PHASE_BOUNDARY_EVENTS):
+  """
+  Converts phase durations into absolute timestamps for each phase boundary.
+
+  phase_durations: dict from get_phase_durations(), keyed by PHASE_NAMES.
+  events: the 7 boundary event names, in order. len(events) is always
+  len(PHASE_NAMES) + 1 since there's one more boundary than there are phases
+  (a fence has one more post than it has sections).
+
+  Returns a dict mapping each event name to its absolute time in seconds,
+  e.g. {"start": 0.0, "leg_lift_complete": 1.02, "foot_contact": 1.35, ...}
+  """
+
+  durations = [phase_durations[p] for p in PHASE_NAMES]
+  boundary_times = [0.0] + list(np.cumsum(durations))
+
+  return dict(zip(events, boundary_times))
+
+SHOULDER_ABD_DEG = {
+  "start": 80,
+  "leg_lift_complete": 85,
+  "foot_contact": 96,
+  "max_external_rotation": 95,
+  "ball_release": 90,
+  "decel_complete": 70,
+  "finish": 40,
+}
+
+SHOULDER_HORIZ_ABD_DEG = {
+  "start": -20,
+  "leg_lift_complete": -20,
+  "foot_contact": -17,
+  "max_external_rotation": 15,
+  "ball_release": 12,
+  "decel_complete": -10,
+  "finish": -20,
+}
+
+def get_joint_angle_trajectory(t, boundary_times, keyframe_deg, events=PHASE_BOUNDARY_EVENTS):
+  """
+  Builds a full angle-vs-time array for one joint channel by minimum-jerk
+  interpolating between its keyframe values at each phase boundary.
+
+  t: timestamp array from get_time_vector().
+  boundary_times: dict from get_phase_boundary_times(), event name -> abs time (s).
+  keyframe_deg: dict of event name -> angle (deg), e.g. ELBOW_FLEXION_DEG,
+  SHOULDER_ER_DEG, SHOULDER_ABD_DEG, or SHOULDER_HORIZ_ABD_DEG. This is what
+  makes the function generic, swap in any of the four dicts and it works
+  the same way.
+  events: the 7 boundary event names, in order, same as PHASE_BOUNDARY_EVENTS.
+
+  Returns an array the same shape as t, one angle value per sample.
+  """
+  angles = np.empty_like(t, dtype=float)
+  boundary_ts = [boundary_times[e] for e in events]
+
+  for i in range(len(events) - 1):
+    t0, t1 = boundary_ts[i], boundary_ts[i + 1]
+    x0, x1 = keyframe_deg[events[i], keyframe_deg[events[i + 1]]]
+    if i == 0:
+      mask = (t >= t0) & (t <= t1)
+    else:
+      mask = (t > t0) & (t <= t1)
+    angles[mask] = minimum_jerk(t[mask], t0, t1, x0, x1)
+  
+  return angles
