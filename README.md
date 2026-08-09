@@ -2,7 +2,7 @@
 
 Estimating elbow valgus torque in baseball pitchers using dual IMUs and inverse dynamics.
 
-**Status: WIP. Pipeline being built on fabricated data, hardware not yet built.**
+**Status: ON HOLD. Pipeline being built on fabricated data, hardware not yet built.**
 
 ## What this is
 
